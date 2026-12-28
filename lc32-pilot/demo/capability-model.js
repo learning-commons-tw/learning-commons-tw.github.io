@@ -8,7 +8,7 @@ const isScopePack=p=>[...SCOPE_TEMPLATES,RECHECK_PACK].some(q=>p&&Object.keys(p)
 const SOURCE="https://www.naer.edu.tw/PageSyllabus?fid=52", SKILL="N-4-6 等值分數（僅本子技能）";
 const isRecheck=p=>p&&Object.keys(p).length===6&&Object.keys(RECHECK_PACK).every(k=>p[k]===RECHECK_PACK[k]);
 function sourceOf(s,student,responseId){const r=s.answers.find(x=>x.id===responseId);const a=r&&s.assignments.find(x=>x.id===r.assignment);if(!a||a.student!==student)throw Error("找不到此學生的已提交原答");if(!isScopePack(a.pack))throw Error("教材不在本次 N-4-6 等值分數子技能的精確版本白名單");return {assignment_id:a.id,pack_id:a.pack.pack_id,version:a.pack.version,kind:a.pack.kind,response_id:r.id,submitted_at:r.at,question:a.pack.question,raw:r.text};}
-function assessmentLogKey(){return "lc28-assessment-mode-v1";}
+function assessmentLogKey(){return "lc33-synthetic-assessment-mode-v1";}
 function assessmentMark(a,r){if(!isRecheck(a.pack)||r.assignment!==a.id)throw Error("非固定新題或指派不符");return {assignment_id:a.id,response_id:r.id,student:a.student,pack_id:a.pack.pack_id,version:a.pack.version,submitted_at:r.at,mode:"candidate_history_hidden_v1"};}
 function contextOf(s,student,source,marks=[]){
  if(source.kind!=="text")return "interactive_help_possible";

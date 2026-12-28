@@ -1,5 +1,5 @@
 "use strict";
-const KEY="lc-synthetic-preview-v1", PREF="lc-synthetic-preview-selected";
+const KEY="lc33-synthetic-demo-v1", PREF="lc33-synthetic-demo-selected";
 const $=id=>document.getElementById(id), page=document.body.dataset.page;
 const samples={
  buoyancy:{pack_id:"buoyancy",version:1,kind:"buoyancy",title:"浮力小實驗",instructions:"物體體積固定為 10 cm³，水的密度為 1 g/cm³。調整質量，觀察物體浮在表面、懸浮或下沉。",question:"質量為 5、10、15 公克時，物體分別會怎樣？請用密度解釋。"},
@@ -47,6 +47,7 @@ async function mutate(fn){
 }
 function on(e,event,fn){e.addEventListener(event,async ev=>{try{await fn(ev);}catch(err){fail(err);}});}
 let selected="", activeId=null, previewed=null, nameGeneration=0, progressGeneration=0, loadedSample="",assignBusy=false,sampleBusy=false;
+let nextPin=null,lastSeenAnswer=null;
 function studentLabel(s){return s.name+"（"+s.id.slice(0,8)+"）";}
 function populate(s,keep=selected){
  const sl=$("student-select");sl.replaceChildren();
@@ -65,6 +66,10 @@ function renderParent(){
  const results=s.assignments.filter(x=>x.student===selected).slice().reverse().map(x=>{const n=make("article",undefined,"result"), a=assignmentAnswer(s,x.id);n.append(make("h3",x.pack.title),make("p",x.pack.pack_id+" · 版本 "+x.pack.version+" · "+displayTime(x.at),"small"),make("span",a?"已提交 · 本機紀錄":"待練習","tag"),make("p",x.pack.question));if(a)n.append(make("strong","原始答案"),make("p",a.text),make("small",displayTime(a.at)));return n;});
  renderList($("results"),results,"尚未指派教材。");
  if(window.LCAbilityPanel)LCAbilityPanel.refresh();
+ if(window.LCNextPanel)LCNextPanel.refresh();
+ const newest=latest(s), latestAnswer=newest&&assignmentAnswer(s,newest.id);
+ if(latestAnswer&&lastSeenAnswer?.student===selected&&lastSeenAnswer.assignment===newest.id&&!lastSeenAnswer.answer&&$("notice").textContent==="已指派本機練習；請開啟學生頁並確認同一學生。")notice("已收到目前學生的原始作答。請查看下一步學習方向。");
+ lastSeenAnswer={student:selected,assignment:newest?.id??null,answer:latestAnswer?.id??null};
 }
 function verifyPreview(){const p=pack(JSON.parse($("pack-json").value));previewed=JSON.stringify(p);const e=$("pack-preview");e.hidden=false;e.replaceChildren(make("h3",p.title),make("p",p.pack_id+" · v"+p.version+" · "+p.kind,"small"),make("p",p.instructions),make("strong","學生題目"),make("p",p.question));$("assign").disabled=false;return p;}
 async function loadSample(){
@@ -73,7 +78,7 @@ async function loadSample(){
   if(target!==""&&!Object.hasOwn(samples,target))throw Error("教材不存在");
   const before=previous?JSON.stringify(samples[previous],null,2):"";
   if(raw&&raw!==before&&!await LCConfirm.ask({title:"切換教材？",text:"目前有自訂教材內容，切換會替換它。",confirmLabel:"切換教材"})){$("sample").value=previous;notice("保留原教材，未切換。");return;}
-  loadedSample=target;$("load-sample").disabled=!target;
+  nextPin=null;loadedSample=target;$("load-sample").disabled=!target;
   if(!target){$("pack-json").value="";previewed=null;$("pack-preview").hidden=true;$("assign").disabled=true;return;}
   $("pack-json").value=JSON.stringify(samples[target],null,2);verifyPreview();
  }finally{sampleBusy=false;}
@@ -100,16 +105,17 @@ function parentInit(){
  on($("preview-pack"),"click",verifyPreview);
  on($("assign"),"click",async()=>{
  if(assignBusy)return;assignBusy=true;
- try{const p=pack(JSON.parse($("pack-json").value));const pinned=JSON.stringify(p);if(pinned!==previewed)throw Error("教材已修改，請重新預覽");const sel=selected;const label=studentName(read(),sel);
+ try{const p=pack(JSON.parse($("pack-json").value));const pinned=JSON.stringify(p);if(pinned!==previewed)throw Error("教材已修改，請重新預覽");const sel=selected;const label=studentName(read(),sel);const sourcePin=typeof nextPin==="undefined"?null:nextPin;if(sourcePin&&!LCNext.isFresh(sourcePin,read(),sel))throw Error("補充教材的原答或學生已變更，請重新預覽。");
  if(!await LCConfirm.ask({title:"確認指派練習",text:"將「"+p.title+"」v"+p.version+" 指派給 "+label+"？",confirmLabel:"確認指派",cancelLabel:"取消，不指派"})){notice("已取消，尚未指派。");return;}
- await mutate(x=>{if(selected!==sel||previewed!==pinned||JSON.stringify(pack(JSON.parse($("pack-json").value)))!==pinned||studentName(x,sel)!==label)throw Error("學生或教材已變更，請重新確認。");x.assignments.push({id:id(),student:sel,pack:p,at:date()});});renderParent();notice("已指派本機練習；請開啟學生頁並確認同一學生。");
+ await mutate(x=>{if(selected!==sel||previewed!==pinned||JSON.stringify(pack(JSON.parse($("pack-json").value)))!==pinned||studentName(x,sel)!==label)throw Error("學生或教材已變更，請重新確認。");if(sourcePin&&(!LCNext.isFresh(sourcePin,x,sel)||nextPin!==sourcePin))throw Error("補充教材來源已變更，未指派。");x.assignments.push({id:id(),student:sel,pack:p,at:date()});});if(typeof nextPin!=="undefined")nextPin=null;renderParent();notice("已指派本機練習；請開啟學生頁並確認同一學生。");
  }finally{assignBusy=false;}
 });
  on($("export"),"click",()=>{const content=JSON.stringify(read(),null,2), u=URL.createObjectURL(new Blob([content],{type:"application/json"})),a=make("a");a.href=u;a.download="LC-synthetic-backup.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);notice("已準備本機 JSON 備份。");});
  on($("restore"),"click",()=>$("import-file").click());
  on($("import-file"),"change",async()=>{const f=$("import-file").files[0];$("import-file").value="";if(!f)return;if(f.size>2000000)throw Error("備份超過 2 MB");const incoming=validate(JSON.parse(await f.text()));if(!await LCConfirm.ask({title:"確認合併備份",text:"合併 "+incoming.students.length+" 位虛構學生與 "+incoming.answers.length+" 筆答案？矛盾資料將拒絕。",confirmLabel:"確認合併"}))return;await mutate(s=>mergeBackup(s,incoming));populate(read());renderParent();notice("已安全合併備份。");});
  renderParent();
- if(window.LCAbilityPanel)LCAbilityPanel.launch({state:read,student:()=>selected,id,prepare:p=>{$("pack-json").value=JSON.stringify(p,null,2);verifyPreview();}});
+ if(window.LCAbilityPanel)LCAbilityPanel.launch({state:read,student:()=>selected,id,prepare:p=>{nextPin=null;$("pack-json").value=JSON.stringify(p,null,2);verifyPreview();}});
+ if(window.LCNextPanel)LCNextPanel.launch({state:read,student:()=>selected,id,pack,prepare:async(p,pin)=>{const draft=$("pack-json").value;const sel=selected;if(draft&&draft!==JSON.stringify(p,null,2)&&!await LCConfirm.ask({title:"準備新補充教材？",text:"只替換教材草稿。原指派和原答不會變動。",confirmLabel:"預覽新教材"}))throw Error("已保留原教材草稿");if(!LCNext.isFresh(pin,read(),sel)||selected!==sel||draft!==$("pack-json").value)throw Error("學生、來源或草稿已變更");nextPin=pin;$("sample").value="";loadedSample="";$("load-sample").disabled=true;$("pack-json").value=JSON.stringify(p,null,2);verifyPreview();$("pack-preview").scrollIntoView({block:"nearest"});}});
 }
 function svg(tag,attrs={}){const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
 function buoyancy(root){

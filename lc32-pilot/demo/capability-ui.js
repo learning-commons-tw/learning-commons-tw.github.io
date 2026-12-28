@@ -1,7 +1,7 @@
 /* Parent-only synthetic capability panel, local review ledger. */
 (function(){
 "use strict";
-const M=window.LCAbilityModel, LEDGER="lc28-capability-reviews-v1";
+const M=window.LCAbilityModel, LEDGER="lc33-synthetic-capability-reviews-v1";
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const labels={not_taught:"尚未教，不評分",taught_unknown:"已教範圍未知",insufficient:"證據不足",observed_error:"曾觀察到錯誤（非能力分數）",supported_practice:"提示／互動下的作答",independence_unverified:"作答正確，獨立性未證",one_independent_observation:"一次獨立觀察（非已掌握）"};
