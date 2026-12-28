@@ -3,17 +3,20 @@
 // account/device access, XSS, storage deletion and backup are NOT protected secure hardware.
 const LC28_VAULT=(()=>{
  const dbName="lc36-local-synthetic-vault",version=1;
- let dbPromise;
+ let dbPromise,connection;
+ function forgetDB(db){if(connection===db){dbPromise=null;connection=null;}try{db.close()}catch(_){}}
  const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error("IndexedDB request failed"));});
  function db(){
    if(!globalThis.indexedDB)return Promise.reject(Error("此瀏覽器沒有 IndexedDB，不能安全續用本試驗。"));
    if(!dbPromise){dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open(dbName,version);
      r.onupgradeneeded=()=>{r.result.createObjectStore("credentials",{keyPath:"ep"});r.result.createObjectStore("outbox",{keyPath:"key"}).createIndex("scope","scope");};
-     r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error||Error("IndexedDB 無法使用"));r.onblocked=()=>reject(Error("IndexedDB 被其他分頁阻擋"));});}
+     r.onsuccess=()=>{const x=r.result;connection=x;x.onversionchange=()=>forgetDB(x);x.onclose=()=>forgetDB(x);resolve(x);};r.onerror=()=>{dbPromise=null;reject(r.error||Error("IndexedDB 無法使用"));};r.onblocked=()=>{dbPromise=null;reject(Error("IndexedDB 被其他分頁阻擋"));};});}
    return dbPromise;
  }
  async function trans(name,mode,body){
-   const x=await db(),tx=x.transaction(name,mode),store=tx.objectStore(name);
+   let x=await db(),tx;
+   try{tx=x.transaction(name,mode);}catch(e){if(e.name!=="InvalidStateError")throw e;forgetDB(x);x=await db();try{tx=x.transaction(name,mode);}catch(_){throw Error("本機裝置資料暫不可用，請重新讀取，原待件保留。");}}
+   const store=tx.objectStore(name);
    const completion=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error("儲存交易已中止"));tx.onerror=()=>reject(tx.error||Error("儲存交易失敗"));});
    // Register completion before executing any operations. No network awaits inside transaction.
    try{const result=await body(store);await completion;return result;}

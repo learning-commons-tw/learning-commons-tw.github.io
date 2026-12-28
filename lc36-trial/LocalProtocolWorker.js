@@ -7,16 +7,22 @@ const OWN="https://lc36-local.invalid/macros/s/LOCAL_SYNTH_OWNER_000000000/exec"
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,"0")).join("");
 const hash=s=>sha256(s);
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
-let opening;
+let opening,connection;
+const updates=typeof BroadcastChannel==="function"?new BroadcastChannel("lc36-local-updates"):null;
+function forget(db){if(connection===db){connection=null;opening=null;}try{db.close()}catch(_){}}
 function open(){
- if(!opening)opening=new Promise((ok,no)=>{const r=indexedDB.open(dbName,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error("試用資料庫被其他分頁阻擋"));});
+ if(!opening)opening=new Promise((ok,no)=>{const r=indexedDB.open(dbName,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>{const db=r.result;connection=db;db.onclose=()=>forget(db);db.onversionchange=()=>forget(db);ok(db);};r.onerror=()=>{opening=null;no(r.error);};r.onblocked=()=>{opening=null;no(Error("試用資料庫被其他分頁阻擋"));};});
  return opening;
 }
 const context=r=>({family:r.family,epoch:1,owner_url:OWN,student_url:STUD});
 const init=()=>({schema:MARK,family:rnd(16),secret:rnd(32),until:4102444800000,rows:[]}); // Local demo only, not product or server TTL.
 const actions=["owner_read","ticket","cancel_ticket","revoke","assign","assign_followup","observe","observe31","observe35","roster_add","roster_rename","roster_archive","approve_device","grade_set"];
 async function transact(message){
- const db=await open(),tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
+ let db=await open(),tx;
+ // Only reopen if transaction creation itself throws InvalidStateError, before any operation.
+ // Never replay a transaction after append/commit has become uncertain.
+ try{tx=db.transaction(STORE,"readwrite");}catch(e){if(e.name!=="InvalidStateError")throw e;forget(db);db=await open();try{tx=db.transaction(STORE,"readwrite");}catch(_){throw Error("本機資料庫連線暫不可用，請重新讀取；未開始新交易。");}}
+ const store=tx.objectStore(STORE);
  const done=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error("交易中止"));tx.onerror=()=>no(tx.error||Error("交易失敗"));});
  // All protocol mutations synchronous inside transaction after get. Send response ONLY after commit.
  try{
@@ -40,7 +46,7 @@ async function transact(message){
    if(rows!==r.rows&&!["OK","ACCEPTED"].includes(reply.code))throw Error("試用交易結果不明，拒絕寫入");
   }
   if(!old||rows!==r.rows){lc28Replay_(rows,hash,cfg);await req(store.put({...r,rows},KEY));}
-  await done;return reply;
+  await done;if(rows!==r.rows&&message.kind==="student")updates?.postMessage({family:r.family,rows:rows.length});return reply;
  }catch(e){try{tx.abort()}catch(_){}try{await done}catch(_){}throw e;}
 }
 self.onmessage=async e=>{const m=e.data;try{const data=await transact(m);self.postMessage({id:m.id,data});}catch(err){self.postMessage({id:m.id,error:err.message||"試用交易失敗"});}};

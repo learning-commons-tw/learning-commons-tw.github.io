@@ -55,7 +55,7 @@ async function prepare(kind){
  preview={pin:C.family+"|"+C.epoch+"|"+st.id+"|"+data.journalHead,kind,bundle};pin=preview.pin;$("ability-export").value=JSON.stringify(bundle,null,2);msg("已準備單一學生資料；請先核對內容，尚未向任何外部服務傳送。");
 }
 attach($("ability-ai"),()=>prepare("ai"));attach($("ability-archive"),()=>prepare("archive"));
-async function confirmedExport(download){const p=preview;if(!p||p.pin!==pin)throw Error("資料預覽已失效");if(!await ask(p.kind==="ai"?"複製此學生的去姓名能力資料？仍含穩定代號，僅合成資料可交給外部 AI。":"複製此學生的私人學習備份？含原答與觀察，請保存到你自己的私人空間，不可公開。"))return;
+async function confirmedExport(download){const p=preview;if(!p||p.pin!==pin)throw Error("資料預覽已失效");if(!await ask((download?"下載":"複製")+(p.kind==="ai"?"此學生的去姓名能力資料？仍含穩定代號，僅合成資料可交給外部 AI。":"此學生的私人學習備份？含原答與觀察，請保存到你自己的私人空間，不可公開。")))return;
  await refresh();const now=C.family+"|"+C.epoch+"|"+selected+"|"+data.journalHead;if(now!==p.pin){preview=null;throw Error("來源有新資料，請重新準備");}
  const content=JSON.stringify(p.bundle,null,2);
  if(download){try{const u=URL.createObjectURL(new Blob([content],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download=(p.kind==="ai"?"AI能力摘要_僅合成_":"私人學習備份_勿上傳_")+selected.slice(0,8)+"_"+p.bundle.payload.source_head.slice(0,12)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);msg("已要求下載；若瀏覽器未儲存，請使用複製備援。");}catch(_){$("ability-export").select();msg("無法下載，請複製內容至私人檔案。");}return;}

@@ -10,7 +10,7 @@ function valid(){return session&&M.isFresh(session.pin,api.state(),api.student()
 function refresh(){
  if(!api)return;
  const student=api.student(),pin=M.snapshot(api.state(),student),g=M.guidance(pin,window.LCAbilityModel);
- if(identity!==student||(session&&!valid())){clear();say("學生或最新紀錄已變更，請重新選擇。");}
+ if(identity!==student||(session&&!valid())){const hadDraft=!!session||!!proposal;clear();say(hadDraft?"學生或最新原答已變更；若需要 AI 協助，請重新準備本次資料。":"");}
  identity=student;$("next-main").hidden=!g;
  if(!g){set("next-empty","學生完成練習後，這裡會提供下一步方向。");$("next-empty").hidden=false;return;}
  $("next-empty").hidden=true;set("next-title",g.title);set("next-summary",g.summary);set("next-general",g.general);

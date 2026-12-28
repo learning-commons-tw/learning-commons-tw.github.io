@@ -39,7 +39,7 @@ function render(){
 }
 async function refresh(){
  clearInvite();data=null;$("workspace").hidden=true;const r=await call("owner_read");if(r.code!=="OK")throw Error("目前無法確認自己的 本機合成家庭");
- const verified=M.validate(r.data,C);if(window.LC34Learning)await window.LC34Learning.validate(verified);if(window.LC35Panel)window.LC35Panel.validate(verified);data=verified;
+ const verified=M.validate(r.data,C);if(window.LC34Learning)await window.LC34Learning.validate(verified);if(window.LC35Panel)window.LC35Panel.validate(verified);data=verified;if(window.LC36Updates)window.LC36Updates.read(verified.journalRows);
  return data;
 }
 async function reconcile(){
